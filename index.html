@@ -243,11 +243,12 @@
                 <button id="startBtn" class="btn-bunny w-full sm:w-auto px-10 py-3.5 rounded-2xl font-display font-black text-lg sm:text-xl tracking-wide text-white cursor-pointer">
                     START STOMPING!
                 </button>
-                <button id="installPwaBtn" class="hidden btn-cyan w-full sm:w-auto px-6 py-3.5 rounded-2xl font-display font-extrabold text-base sm:text-lg tracking-wide text-white cursor-pointer">
+                <button id="installPwaBtn" class="btn-cyan w-full sm:w-auto px-6 py-3.5 rounded-2xl font-display font-extrabold text-base sm:text-lg tracking-wide text-white cursor-pointer">
                     INSTALL APP
                 </button>
             </div>
-            <div class="mt-3 text-xs text-slate-400 font-semibold">
+            <div id="installHint" class="hidden mt-2.5 text-[11px] sm:text-xs text-cyan-200/90 font-semibold"></div>
+            <div class="mt-2.5 text-xs text-slate-400 font-semibold">
                 High Score: <span id="startBestScore" class="text-amber-300 font-bold">0</span>
             </div>
         </div>
@@ -2439,10 +2440,51 @@
 
         let deferredInstallPrompt = null;
         const installPwaBtn = document.getElementById('installPwaBtn');
+        const installHint = document.getElementById('installHint');
+
+        const isStandaloneApp =
+            window.matchMedia('(display-mode: standalone)').matches ||
+            window.navigator.standalone === true;
+
+        if (isStandaloneApp) {
+            installPwaBtn.classList.add('hidden');
+        }
+
+        function showInstallGuide() {
+            const ua = navigator.userAgent || '';
+            const isIos = /iPad|iPhone|iPod/.test(ua) && !window.MSStream;
+            installHint.classList.remove('hidden');
+            if (isIos) {
+                installHint.textContent = 'Tap Share (↑) in Safari, then choose "Add to Home Screen" to install BUNNY STOMP.';
+            } else {
+                installHint.textContent = 'Open your browser menu (⋮) and select "Install app" or "Add to Home screen" to install BUNNY STOMP.';
+            }
+        }
+
         window.addEventListener('beforeinstallprompt', (e) => {
             e.preventDefault();
             deferredInstallPrompt = e;
-            installPwaBtn.classList.remove('hidden');
+            if (!isStandaloneApp) {
+                installPwaBtn.classList.remove('hidden');
+                installHint.classList.add('hidden');
+            }
+        });
+
+        installPwaBtn.addEventListener('click', async () => {
+            if (deferredInstallPrompt) {
+                deferredInstallPrompt.prompt();
+                await deferredInstallPrompt.userChoice.catch(() => {});
+                deferredInstallPrompt = null;
+                installHint.classList.add('hidden');
+                return;
+            }
+            showInstallGuide();
+        });
+
+        window.addEventListener('appinstalled', () => {
+            deferredInstallPrompt = null;
+            installPwaBtn.classList.add('hidden');
+            installHint.classList.add('hidden');
         });
         installPwaBtn.addEventListener('click', async () => {
             if (!deferredInstallPrompt) return;

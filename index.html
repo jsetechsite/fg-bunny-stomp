@@ -178,6 +178,12 @@
                     <div class="text-[9px] sm:text-[10px] text-slate-400 font-semibold leading-none">Best: <span id="bestScoreHud">0</span></div>
                 </div>
                 <div class="flex flex-col sm:flex-row gap-1 sm:gap-1.5">
+                    <button id="pauseBtn" title="Pause Game" class="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-slate-950/75 border border-white/20 hover:border-amber-400 flex items-center justify-center text-amber-300 transition active:scale-90">
+                        <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="currentColor" viewBox="0 0 24 24">
+                            <rect x="6" y="5" width="4" height="14" rx="1.5"/>
+                            <rect x="14" y="5" width="4" height="14" rx="1.5"/>
+                        </svg>
+                    </button>
                     <button id="togglePadBtn" title="Toggle Touch Controls" class="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-slate-950/75 border border-white/20 hover:border-cyan-400 flex items-center justify-center text-cyan-300 transition active:scale-90">
                         <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                             <rect x="2" y="6" width="20" height="12" rx="4"/>
@@ -193,6 +199,37 @@
                         </svg>
                     </button>
                 </div>
+            </div>
+        </div>
+
+        <!-- End-of-Wave Boss Health Bar -->
+        <div id="bossHud" class="hidden mx-auto w-full max-w-md bg-slate-950/85 px-3.5 py-2 rounded-2xl border-2 border-rose-500/60 backdrop-blur-md shadow-xl">
+            <div class="flex justify-between items-center text-[11px] sm:text-xs font-display font-black tracking-wider mb-1">
+                <span id="bossNameDisplay" class="text-rose-300 uppercase">MEGA IMPOSTOR BOSS</span>
+                <span id="bossHpText" class="text-amber-300">10 / 10</span>
+            </div>
+            <div class="w-full h-2.5 sm:h-3 bg-slate-900 rounded-full overflow-hidden p-0.5 border border-rose-400/30">
+                <div id="bossHpBar" class="h-full rounded-full transition-all duration-150 bg-gradient-to-r from-rose-600 via-pink-500 to-amber-400" style="width: 100%"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="pauseScreen" class="hidden fixed inset-0 z-30 flex items-center justify-center safe-modal bg-slate-950/70 backdrop-blur-md">
+        <div class="glass-panel rounded-3xl max-w-sm w-full p-6 sm:p-8 text-center">
+            <div class="inline-block px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-xs font-bold tracking-widest uppercase mb-2">
+                Game Paused
+            </div>
+            <h2 class="font-display font-black text-3xl sm:text-4xl text-white mb-2">PAUSED</h2>
+            <p class="text-slate-300 text-xs sm:text-sm mb-6">Take a breather! Your wave progress and combo are safe.</p>
+
+            <div class="flex flex-col gap-3">
+                <button id="resumeBtn" class="btn-bunny w-full py-3.5 rounded-2xl font-display font-black text-lg tracking-wide text-white cursor-pointer">
+                    RESUME GAME
+                </button>
+                <button id="pauseRestartBtn" class="btn-cyan w-full py-3 rounded-2xl font-display font-extrabold text-base tracking-wide text-white cursor-pointer">
+                    RESTART RUN
+                </button>
             </div>
         </div>
     </div>
@@ -894,6 +931,7 @@
         // UI Elements
         const hudLayer = document.getElementById('hudLayer');
         const startScreen = document.getElementById('startScreen');
+        const pauseScreen = document.getElementById('pauseScreen');
         const gameOverScreen = document.getElementById('gameOverScreen');
         const touchControls = document.getElementById('touchControls');
         const heartsContainer = document.getElementById('heartsContainer');
@@ -903,6 +941,10 @@
         const superHint = document.getElementById('superHint');
         const waveDisplay = document.getElementById('waveDisplay');
         const enemiesLeftDisplay = document.getElementById('enemiesLeftDisplay');
+        const bossHud = document.getElementById('bossHud');
+        const bossNameDisplay = document.getElementById('bossNameDisplay');
+        const bossHpText = document.getElementById('bossHpText');
+        const bossHpBar = document.getElementById('bossHpBar');
         const comboBadge = document.getElementById('comboBadge');
         const comboText = document.getElementById('comboText');
         const scoreDisplay = document.getElementById('scoreDisplay');
@@ -973,7 +1015,7 @@
 
         class Game {
             constructor() {
-                this.state = 'MENU'; // MENU, PLAYING, GAMEOVER
+                this.state = 'MENU'; // MENU, PLAYING, PAUSED, GAMEOVER
                 this.score = 0;
                 this.wave = 1;
                 this.combo = 0;
@@ -997,10 +1039,12 @@
                 this.bgStars = [];
                 this.bgLanterns = [];
 
-                // Wave Spawner
+                // Wave & End-of-Wave Boss Spawner
                 this.enemiesToSpawn = 0;
                 this.spawnTimer = 0;
                 this.waveClearDelay = 0;
+                this.bossSpawnedForWave = false;
+                this.bossIntroTimer = 0;
 
                 // Player Heroine
                 this.player = {
@@ -1034,10 +1078,28 @@
 
             startWave(waveNum) {
                 this.wave = waveNum;
-                this.enemiesToSpawn = 4 + waveNum * 2;
+                this.enemiesToSpawn = 3 + waveNum * 2;
                 this.spawnTimer = 0.25;
+                this.bossSpawnedForWave = false;
+                this.bossIntroTimer = 0;
                 this.addPopup(W / 2, H * 0.34, `WAVE ${waveNum}`, '#38bdf8', 32);
                 this.updateHUD();
+            }
+
+            togglePause() {
+                if (this.state === 'PLAYING') {
+                    this.state = 'PAUSED';
+                    keys.left = false;
+                    keys.right = false;
+                    keys.up = false;
+                    keys.down = false;
+                    sound.stopBGM();
+                    pauseScreen.classList.remove('hidden');
+                } else if (this.state === 'PAUSED') {
+                    this.state = 'PLAYING';
+                    pauseScreen.classList.add('hidden');
+                    sound.startBGM();
+                }
             }
 
             initBackground() {
@@ -1111,6 +1173,7 @@
                 p.jumpsLeft = 2;
 
                 startScreen.classList.add('hidden');
+                pauseScreen.classList.add('hidden');
                 gameOverScreen.classList.add('hidden');
                 hudLayer.classList.remove('hidden');
                 touchControls.classList.toggle('hidden', !touchControlsVisible);
@@ -1240,52 +1303,60 @@
             }
 
             spawnEnemy() {
-                // Enemy Archetypes scale with wave number
+                // Among Us Crewmate & Impostor Archetypes scale with wave number
                 const roll = Math.random();
-                let type = 'slime';
-                if (this.wave >= 2 && roll > 0.58) type = 'spiky';
-                if (this.wave >= 3 && roll > 0.78) type = 'drone';
-                if (this.wave >= 4 && roll > 0.90) type = 'golem';
+                let type = 'crew_cyan';
+                if (this.wave >= 2 && roll > 0.52) type = 'crew_red';
+                if (this.wave >= 3 && roll > 0.74) type = 'crew_jetpack';
+                if (this.wave >= 4 && roll > 0.88) type = 'crew_tank';
 
                 const fromLeft = Math.random() < 0.5;
                 const spawnX = fromLeft ? -30 : W + 30;
                 let spawnY = FLOOR_Y;
 
-                if (type === 'drone') {
+                if (type === 'crew_jetpack') {
                     spawnY = FLOOR_Y - (140 + Math.random() * 160);
                 }
 
                 const configs = {
-                    slime: {
+                    crew_cyan: {
                         hp: 1,
-                        speed: 95 + this.wave * 8,
-                        radius: 20,
-                        color: '#a855f7',
-                        accent: '#f0abfc',
+                        speed: 98 + this.wave * 8,
+                        radius: 21,
+                        color: '#22d3ee',
+                        darkColor: '#0891b2',
+                        accent: '#a5f3fc',
+                        hat: 'leaf',
                         score: 100
                     },
-                    spiky: {
+                    crew_red: {
                         hp: 1,
-                        speed: 135 + this.wave * 9,
-                        radius: 21,
-                        color: '#f43f5e',
-                        accent: '#fda4af',
+                        speed: 138 + this.wave * 9,
+                        radius: 22,
+                        color: '#ef4444',
+                        darkColor: '#b91c1c',
+                        accent: '#fca5a5',
+                        hat: 'horns',
                         score: 150
                     },
-                    drone: {
+                    crew_jetpack: {
                         hp: 1,
-                        speed: 125 + this.wave * 7,
-                        radius: 19,
-                        color: '#0ea5e9',
-                        accent: '#7dd3fc',
+                        speed: 128 + this.wave * 7,
+                        radius: 20,
+                        color: '#a855f7',
+                        darkColor: '#7e22ce',
+                        accent: '#e9d5ff',
+                        hat: 'antenna',
                         score: 180
                     },
-                    golem: {
-                        hp: 2, // Requires 2 stomps or a powered-up combo stomp!
-                        speed: 68 + this.wave * 4,
-                        radius: 28,
+                    crew_tank: {
+                        hp: 2, // Armored Yellow/Orange Crewmate (2 HP)
+                        speed: 72 + this.wave * 4,
+                        radius: 27,
                         color: '#f59e0b',
+                        darkColor: '#b45309',
                         accent: '#fde68a',
+                        hat: 'crown',
                         score: 300
                     }
                 };
@@ -1294,6 +1365,7 @@
                 this.enemies.push({
                     id: Math.random().toString(36).slice(2),
                     type,
+                    isBoss: false,
                     x: spawnX,
                     y: spawnY,
                     vx: fromLeft ? cfg.speed : -cfg.speed,
@@ -1303,12 +1375,63 @@
                     maxHp: cfg.hp,
                     radius: cfg.radius,
                     color: cfg.color,
+                    darkColor: cfg.darkColor,
                     accent: cfg.accent,
+                    hat: cfg.hat,
                     score: cfg.score,
                     anim: Math.random() * Math.PI * 2,
                     hurtTimer: 0,
-                    baseY: spawnY
+                    baseY: spawnY,
+                    facing: fromLeft ? 1 : -1,
+                    attackCooldown: 2.0
                 });
+            }
+
+            spawnWaveBoss() {
+                this.bossSpawnedForWave = true;
+                const bossThemes = [
+                    { name: 'RED MEGA IMPOSTOR', color: '#dc2626', darkColor: '#7f1d1d', accent: '#fecaca', hat: 'horns' },
+                    { name: 'VOID PURPLE OVERLORD', color: '#7c3aed', darkColor: '#4c1d95', accent: '#ddd6fe', hat: 'crown' },
+                    { name: 'CYBER LIME COLOSSUS', color: '#10b981', darkColor: '#065f46', accent: '#a7f3d0', hat: 'antenna' },
+                    { name: 'GOLDEN KING CREWMATE', color: '#f59e0b', darkColor: '#92400e', accent: '#fef08a', hat: 'crown' }
+                ];
+                const theme = bossThemes[(this.wave - 1) % bossThemes.length];
+                const bossHp = 6 + this.wave * 3;
+                const fromLeft = this.player.x > W / 2;
+                const spawnX = fromLeft ? 75 : W - 75;
+
+                this.enemies.push({
+                    id: 'boss_' + this.wave + '_' + Math.random().toString(36).slice(2),
+                    type: 'boss_impostor',
+                    isBoss: true,
+                    bossName: `W${this.wave} • ${theme.name}`,
+                    x: spawnX,
+                    y: FLOOR_Y - 220,
+                    vx: fromLeft ? 120 : -120,
+                    vy: 0,
+                    baseSpeed: 115 + Math.min(80, this.wave * 9),
+                    hp: bossHp,
+                    maxHp: bossHp,
+                    radius: 52,
+                    color: theme.color,
+                    darkColor: theme.darkColor,
+                    accent: theme.accent,
+                    hat: theme.hat,
+                    score: 1200 * this.wave,
+                    anim: 0,
+                    hurtTimer: 0,
+                    baseY: FLOOR_Y,
+                    facing: fromLeft ? 1 : -1,
+                    attackCooldown: 2.4
+                });
+
+                sound.playSuperSlam();
+                triggerHaptic([45, 30, 65]);
+                this.addShake(16, 0.45);
+                this.flashAlpha = 0.4;
+                this.flashColor = '#ef4444';
+                this.addPopup(W / 2, H * 0.28, `⚠ BOSS BATTLE: ${theme.name}! ⚠`, '#fde047', 26);
+                this.updateHUD();
             }
 
             unleashStompImpact(impactX, impactY, fallDistance, directHitEnemy = null) {
@@ -1364,7 +1487,7 @@
                 enemy.hurtTimer = 0.16;
 
                 if (enemy.hp <= 0) {
-                    // Enemy Defeated!
+                    // Enemy or Boss Defeated!
                     this.combo++;
                     if (this.combo > this.maxCombo) this.maxCombo = this.combo;
 
@@ -1373,39 +1496,54 @@
                     this.score += pts;
 
                     // Charge Super Stomp Meter
-                    this.player.superCharge = Math.min(100, this.player.superCharge + (isDirectStomp ? 14 : 9));
+                    this.player.superCharge = Math.min(100, this.player.superCharge + (enemy.isBoss ? 40 : (isDirectStomp ? 14 : 9)));
 
                     sound.playEnemyDefeat(this.combo);
-                    this.addPopup(
-                        enemy.x,
-                        enemy.y - 28,
-                        `+${pts}${this.combo > 1 ? ` (${this.combo}x)` : ''}`,
-                        this.combo >= 4 ? '#fde047' : '#ff8ec3',
-                        this.combo >= 4 ? 24 : 19
-                    );
+                    if (enemy.isBoss) {
+                        sound.playSuperSlam();
+                        triggerHaptic([40, 30, 80]);
+                        this.addShake(20, 0.55);
+                        this.flashAlpha = 0.55;
+                        this.flashColor = '#fde047';
+                        this.addPopup(enemy.x, enemy.y - 75, `★ BOSS DEFEATED! +${pts} ★`, '#fde047', 28);
+                    } else {
+                        this.addPopup(
+                            enemy.x,
+                            enemy.y - 28,
+                            `+${pts}${this.combo > 1 ? ` (${this.combo}x)` : ''}`,
+                            this.combo >= 4 ? '#fde047' : '#ff8ec3',
+                            this.combo >= 4 ? 24 : 19
+                        );
+                    }
 
-                    // Enemy pop explosion particles
-                    for (let i = 0; i < 18; i++) {
-                        const ang = (Math.PI * 2 * i) / 18 + Math.random() * 0.2;
-                        const spd = 90 + Math.random() * 260;
+                    // Crewmate pop explosion particles
+                    const burstCount = enemy.isBoss ? 48 : 18;
+                    for (let i = 0; i < burstCount; i++) {
+                        const ang = (Math.PI * 2 * i) / burstCount + Math.random() * 0.2;
+                        const spd = (enemy.isBoss ? 140 : 90) + Math.random() * (enemy.isBoss ? 420 : 260);
                         this.particles.push({
                             x: enemy.x,
                             y: enemy.y - enemy.radius * 0.6,
                             vx: Math.cos(ang) * spd,
-                            vy: Math.sin(ang) * spd - 90,
-                            size: 4 + Math.random() * 5,
-                            color: i % 2 === 0 ? enemy.color : enemy.accent,
-                            life: 0.5,
-                            maxLife: 0.5,
+                            vy: Math.sin(ang) * spd - 110,
+                            size: (enemy.isBoss ? 6 : 4) + Math.random() * 5,
+                            color: i % 3 === 0 ? enemy.color : (i % 3 === 1 ? enemy.accent : '#bae6fd'),
+                            life: enemy.isBoss ? 0.85 : 0.5,
+                            maxLife: enemy.isBoss ? 0.85 : 0.5,
                             gravity: 650
                         });
                     }
 
                     const idx = this.enemies.indexOf(enemy);
                     if (idx !== -1) this.enemies.splice(idx, 1);
+                } else if (enemy.isBoss) {
+                    // Boss takes heavy stomp hit!
+                    this.player.superCharge = Math.min(100, this.player.superCharge + 8);
+                    this.addPopup(enemy.x, enemy.y - enemy.radius * 1.9, `-${dmg} BOSS HIT!`, '#fde047', 22);
+                    enemy.vx = (enemy.x < this.player.x ? -1 : 1) * 190;
                 } else {
-                    // Armored Golem cracked!
-                    this.addPopup(enemy.x, enemy.y - 36, 'ARMOR CRACK!', '#fbbf24', 18);
+                    // Armored Crewmate cracked!
+                    this.addPopup(enemy.x, enemy.y - 36, 'VISOR CRACK!', '#fbbf24', 18);
                     enemy.vx = (enemy.x < this.player.x ? -1 : 1) * 260;
                     enemy.vy = -220;
                 }
@@ -1502,7 +1640,18 @@
 
                 // Wave & Enemies
                 waveDisplay.textContent = this.wave;
-                enemiesLeftDisplay.textContent = this.enemies.length + this.enemiesToSpawn;
+                const activeBoss = this.enemies.find((en) => en.isBoss);
+                if (activeBoss) {
+                    enemiesLeftDisplay.textContent = 'BOSS!';
+                    bossHud.classList.remove('hidden');
+                    bossNameDisplay.textContent = activeBoss.bossName;
+                    const curHp = Math.max(0, activeBoss.hp);
+                    bossHpText.textContent = `${curHp} / ${activeBoss.maxHp}`;
+                    bossHpBar.style.width = `${(curHp / activeBoss.maxHp) * 100}%`;
+                } else {
+                    bossHud.classList.add('hidden');
+                    enemiesLeftDisplay.textContent = this.enemies.length + this.enemiesToSpawn;
+                }
 
                 // Score
                 scoreDisplay.textContent = this.score.toLocaleString();
@@ -1579,57 +1728,95 @@
                     p.vx = 0;
                 }
 
-                // Platform Collision (One-way from above unless stomping through platforms)
+                // Landing & Platform Collision
                 let landed = false;
-                if (p.vy >= 0 && !p.isStomping) {
+                let impactY = FLOOR_Y;
+
+                // Check floating platforms (one-way drop-through from below, solid from above)
+                if (p.vy >= 0) {
                     for (const plat of this.platforms) {
                         if (
                             p.x >= plat.x - 10 &&
                             p.x <= plat.x + plat.w + 10 &&
-                            prevY <= plat.y + 6 &&
+                            prevY <= plat.y + 8 &&
                             p.y >= plat.y
                         ) {
                             p.y = plat.y;
-                            p.vy = 0;
+                            impactY = plat.y;
                             landed = true;
                             break;
                         }
                     }
                 }
 
-                // Main Arena Floor Collision
-                if (p.y >= FLOOR_Y) {
+                // Check main arena floor
+                if (!landed && p.y >= FLOOR_Y) {
                     p.y = FLOOR_Y;
-                    if (p.isStomping) {
-                        const fallDist = Math.max(80, p.y - p.stompStartY);
-                        p.isStomping = false;
-                        p.scaleX = 1.45;
-                        p.scaleY = 0.62;
-                        this.unleashStompImpact(p.x, FLOOR_Y, fallDist, null);
-                    } else if (!p.isGrounded && p.vy > 220) {
-                        p.scaleX = 1.22;
-                        p.scaleY = 0.8;
-                    }
-                    p.vy = 0;
+                    impactY = FLOOR_Y;
                     landed = true;
                 }
 
                 if (landed) {
-                    if (!p.isGrounded && this.combo > 0) {
-                        // Reset aerial combo when touching ground safely
+                    if (!p.isGrounded) {
+                        if (p.isStomping) {
+                            const fallDist = Math.max(80, impactY - p.stompStartY);
+                            this.unleashStompImpact(p.x, impactY, fallDist, null);
+                            p.scaleX = 1.48;
+                            p.scaleY = 0.58;
+                        } else {
+                            p.scaleX = 1.24;
+                            p.scaleY = 0.78;
+                        }
                         this.combo = 0;
-                    }
-                    p.isGrounded = true;
-                    p.jumpsLeft = p.maxJumps;
-                    this.updateHUD();
-                } else {
-                    if (p.isGrounded) {
-                        p.isGrounded = false;
                         this.updateHUD();
+                    }
+                    p.vy = 0;
+                    p.isGrounded = true;
+                    p.isStomping = false;
+                    p.jumpsLeft = p.maxJumps;
+                } else {
+                    p.isGrounded = false;
+                }
+
+                // Smooth spring recovery for squash & stretch
+                p.scaleX += (1 - p.scaleX) * Math.min(1, dt * 16);
+                p.scaleY += (1 - p.scaleY) * Math.min(1, dt * 16);
+
+                // Run animation cycle
+                if (p.isGrounded && Math.abs(p.vx) > 25) {
+                    p.runCycle += Math.abs(p.vx) * dt * 0.045;
+                } else {
+                    p.runCycle = 0;
+                }
+
+                // Reactive Bunny Ear Physics (flappy spring follow-through)
+                const targetEarL = p.isStomping ? 0.55 : (-0.32 - p.vy * 0.00055 - p.vx * 0.00045 * p.facing);
+                const targetEarR = p.isStomping ? 0.72 : (0.25 - p.vy * 0.00065 - p.vx * 0.00035 * p.facing);
+                p.earVelL += (targetEarL - p.earAngleL) * 140 * dt;
+                p.earVelR += (targetEarR - p.earAngleR) * 125 * dt;
+                p.earVelL *= Math.pow(0.06, dt);
+                p.earVelR *= Math.pow(0.06, dt);
+                p.earAngleL += p.earVelL * dt;
+                p.earAngleR += p.earVelR * dt;
+
+                // Stomp speed afterimage trail
+                if (p.isStomping || Math.abs(p.vx) > 350) {
+                    if (Math.random() < 0.65) {
+                        this.afterimages.push({
+                            x: p.x,
+                            y: p.y,
+                            facing: p.facing,
+                            scaleX: p.scaleX,
+                            scaleY: p.scaleY,
+                            isStomping: p.isStomping,
+                            earAngleL: p.earAngleL,
+                            earAngleR: p.earAngleR,
+                            alpha: 0.35
+                        });
                     }
                 }
 
-                // --- 2. WAVE SPAWNER ---
+                // --- 2. WAVE & END-OF-WAVE BOSS SPAWNER ---
                 if (this.enemiesToSpawn > 0) {
                     this.spawnTimer -= dt;
                     if (this.spawnTimer <= 0) {
@@ -1638,28 +1825,70 @@
                         this.spawnTimer = Math.max(0.45, 1.35 - this.wave * 0.08);
                         this.updateHUD();
                     }
-                } else if (this.enemies.length === 0) {
+                } else if (this.enemies.length === 0 && !this.bossSpawnedForWave) {
+                    this.bossIntroTimer += dt;
+                    if (this.bossIntroTimer >= 0.75) {
+                        this.spawnWaveBoss();
+                    }
+                } else if (this.enemies.length === 0 && this.bossSpawnedForWave) {
                     this.waveClearDelay += dt;
-                    if (this.waveClearDelay >= 1.1) {
+                    if (this.waveClearDelay >= 1.25) {
                         this.waveClearDelay = 0;
-                        // Heal 1 HP every 3 waves
-                        if ((this.wave + 1) % 3 === 0 && p.hp < p.maxHp) {
+                        // Heal 1 HP after defeating the wave boss
+                        if (p.hp < p.maxHp) {
                             p.hp++;
-                            this.addPopup(p.x, p.y - 60, '+1 HEART ♥', '#f472b6', 22);
+                            this.addPopup(p.x, p.y - 60, '+1 BOSS HEART ♥', '#f472b6', 22);
                         }
                         this.startWave(this.wave + 1);
                     }
                 }
 
-                // --- 3. ENEMIES UPDATE & STOMP COLLISIONS ---
+                // --- 3. AMONG US CREWMATES & BOSS UPDATE ---
                 for (let i = this.enemies.length - 1; i >= 0; i--) {
                     const e = this.enemies[i];
-                    e.anim += dt * 7;
+                    e.anim += dt * (e.isBoss ? 5.5 : 7.5);
                     if (e.hurtTimer > 0) e.hurtTimer -= dt;
 
                     // AI Movement toward player
                     const dirToPlayer = p.x > e.x ? 1 : -1;
-                    if (e.type === 'drone') {
+                    if (e.vx > 12) e.facing = 1;
+                    else if (e.vx < -12) e.facing = -1;
+
+                    if (e.isBoss) {
+                        e.attackCooldown -= dt;
+                        e.vx += dirToPlayer * 520 * dt;
+                        e.vx = Math.max(-e.baseSpeed, Math.min(e.baseSpeed, e.vx));
+                        e.vy += 1550 * dt;
+                        e.x += e.vx * dt;
+                        e.y += e.vy * dt;
+
+                        if (e.y >= FLOOR_Y) {
+                            // Boss landing shockwave jump attack
+                            if (e.vy > 680) {
+                                this.addShake(10, 0.22);
+                                sound.playStompImpact(1.2, 1);
+                                this.shockwaves.push({
+                                    x: e.x,
+                                    y: FLOOR_Y,
+                                    radius: 18,
+                                    maxRadius: 170,
+                                    speed: 440,
+                                    height: 36,
+                                    damage: 0,
+                                    isBossWave: true,
+                                    isSuper: false,
+                                    hitIds: new Set()
+                                });
+                            }
+                            e.y = FLOOR_Y;
+                            e.vy = 0;
+                            if (e.attackCooldown <= 0) {
+                                e.attackCooldown = Math.max(1.4, 2.6 - this.wave * 0.12);
+                                e.vy = -640;
+                                e.vx = dirToPlayer * (e.baseSpeed * 1.45);
+                            }
+                        }
+                    } else if (e.type === 'crew_jetpack') {
                         e.vx += dirToPlayer * 260 * dt;
                         e.vx = Math.max(-e.baseSpeed, Math.min(e.baseSpeed, e.vx));
                         e.x += e.vx * dt;
@@ -1672,33 +1901,35 @@
                         e.y += e.vy * dt;
                         if (e.y >= FLOOR_Y) {
                             e.y = FLOOR_Y;
-                            e.vy = e.type === 'spiky' && Math.random() < 0.015 ? -440 : 0;
+                            e.vy = e.type === 'crew_red' && Math.random() < 0.018 ? -450 : 0;
                         }
                     }
 
                     // Keep inside arena bounds once entered
-                    if (e.x < 24 && e.vx < 0) e.vx *= -1;
-                    if (e.x > W - 24 && e.vx > 0) e.vx *= -1;
+                    const boundPad = e.isBoss ? 54 : 24;
+                    if (e.x < boundPad && e.vx < 0) e.vx *= -1;
+                    if (e.x > W - boundPad && e.vx > 0) e.vx *= -1;
 
-                    // Player vs Enemy Collision Check
+                    // Player vs Crewmate/Boss Collision Check
                     const dx = p.x - e.x;
                     const dy = (p.y - 22) - (e.y - e.radius);
                     const dist = Math.hypot(dx, dy);
                     const hitDist = p.radius + e.radius;
 
                     if (dist < hitDist) {
-                        // Is player stomping or landing on top of the enemy?
-                        const isAbove = (p.y - 8) <= (e.y - e.radius * 0.55) && p.vy > 0;
+                        // Is player stomping or landing on top of the crewmate/boss?
+                        const topThreshold = e.isBoss ? e.radius * 0.35 : e.radius * 0.55;
+                        const isAbove = (p.y - 8) <= (e.y - topThreshold) && p.vy > 0;
                         if (p.isStomping || isAbove) {
-                            const fallDist = p.isStomping ? Math.max(120, p.y - p.stompStartY) : 90;
+                            const fallDist = p.isStomping ? Math.max(120, p.y - p.stompStartY) : 95;
                             p.isStomping = false;
                             // Bounce upward for aerial stomp chains!
-                            p.vy = -660;
+                            p.vy = e.isBoss ? -730 : -660;
                             p.isGrounded = false;
                             p.jumpsLeft = p.maxJumps;
                             p.scaleX = 1.38;
                             p.scaleY = 0.66;
-                            p.invulnTimer = Math.max(p.invulnTimer, 0.22);
+                            p.invulnTimer = Math.max(p.invulnTimer, 0.28);
 
                             this.unleashStompImpact(e.x, e.y, fallDist, e);
                         } else {
@@ -1712,18 +1943,28 @@
                     const sw = this.shockwaves[i];
                     sw.radius += sw.speed * dt;
 
-                    // Check enemies caught in the expanding shockwave ring
-                    for (let j = this.enemies.length - 1; j >= 0; j--) {
-                        const e = this.enemies[j];
-                        if (sw.hitIds.has(e.id)) continue;
+                    if (sw.isBossWave) {
+                        // Boss ground slam wave hurts player if grounded near the wave crest
+                        const playerDistX = Math.abs(p.x - sw.x);
+                        if (Math.abs(playerDistX - sw.radius) < 24 && p.y >= FLOOR_Y - 18) {
+                            this.hurtPlayer(sw.x);
+                        }
+                    } else {
+                        // Check enemies caught in the expanding player shockwave ring
+                        for (let j = this.enemies.length - 1; j >= 0; j--) {
+                            const e = this.enemies[j];
+                            if (sw.hitIds.has(e.id)) continue;
 
-                        const distX = Math.abs(e.x - sw.x);
-                        const distY = Math.abs(e.y - sw.y);
-                        const verticalTolerance = sw.isSuper ? H : sw.height + e.radius;
+                            const distX = Math.abs(e.x - sw.x);
+                            const distY = Math.abs(e.y - sw.y);
+                            const verticalTolerance = sw.isSuper ? H : sw.height + e.radius;
 
-                        if (distX <= sw.radius + e.radius && distY <= verticalTolerance) {
-                            sw.hitIds.add(e.id);
-                            this.damageEnemy(e, sw.damage, false);
+                            if (distX <= sw.radius + e.radius && distY <= verticalTolerance) {
+                                sw.hitIds.add(e.id);
+                                // Super slam deals heavy chunk damage to bosses without instant-skipping the fight
+                                const appliedDmg = e.isBoss && sw.isSuper ? Math.max(4, Math.ceil(e.maxHp * 0.45)) : sw.damage;
+                                this.damageEnemy(e, appliedDmg, false);
+                            }
                         }
                     }
 
@@ -1823,80 +2064,115 @@
                     ctx.beginPath();
                     ctx.arc(lx, ly, l.r * 2.2, 0, Math.PI * 2);
                     ctx.fill();
-                    ctx.globalAlpha = 0.75;
+                    ctx.globalAlpha = 0.85;
                     ctx.beginPath();
-                    ctx.arc(lx, ly, l.r * 0.65, 0, Math.PI * 2);
+                    ctx.arc(lx, ly, l.r * 0.7, 0, Math.PI * 2);
                     ctx.fill();
                     ctx.globalAlpha = 1;
                 }
 
-                // --- 2. PLATFORMS WITH NEON RIM LIGHTING ---
+                // --- 2. FLOATING PLATFORMS ---
                 for (const plat of this.platforms) {
-                    // Platform body
-                    const pGrad = ctx.createLinearGradient(0, plat.y, 0, plat.y + plat.h);
-                    pGrad.addColorStop(0, '#3b246b');
-                    pGrad.addColorStop(1, '#1e113b');
-                    ctx.fillStyle = pGrad;
+                    ctx.save();
+                    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
                     ctx.beginPath();
-                    ctx.roundRect(plat.x, plat.y, plat.w, plat.h, 8);
+                    ctx.roundRect(plat.x + 4, plat.y + 6, plat.w, plat.h, 9);
                     ctx.fill();
 
-                    // Top glowing pink/cyan edge
-                    ctx.fillStyle = '#ff7eb9';
+                    const pGrad = ctx.createLinearGradient(plat.x, plat.y, plat.x, plat.y + plat.h);
+                    pGrad.addColorStop(0, '#4c1d95');
+                    pGrad.addColorStop(1, '#2e1065');
+                    ctx.fillStyle = pGrad;
+                    ctx.strokeStyle = '#ff8ec3';
+                    ctx.lineWidth = 2;
                     ctx.beginPath();
-                    ctx.roundRect(plat.x + 2, plat.y, plat.w - 4, 4, 4);
+                    ctx.roundRect(plat.x, plat.y, plat.w, plat.h, 9);
                     ctx.fill();
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#ff8ec3';
+                    ctx.beginPath();
+                    ctx.roundRect(plat.x + 6, plat.y + 2, plat.w - 12, 3, 2);
+                    ctx.fill();
+                    ctx.restore();
                 }
 
                 // --- 3. ARENA FLOOR ---
                 const floorGrad = ctx.createLinearGradient(0, FLOOR_Y, 0, H);
-                floorGrad.addColorStop(0, '#2b1952');
-                floorGrad.addColorStop(0.2, '#170d30');
-                floorGrad.addColorStop(1, '#0b0618');
+                floorGrad.addColorStop(0, '#2a1754');
+                floorGrad.addColorStop(0.2, '#1a0e38');
+                floorGrad.addColorStop(1, '#0b061a');
                 ctx.fillStyle = floorGrad;
                 ctx.fillRect(-30, FLOOR_Y, W + 60, H - FLOOR_Y + 40);
 
-                // Glowing Floor Shockwave Track Line
-                ctx.fillStyle = '#ff5ea8';
-                ctx.fillRect(-30, FLOOR_Y, W + 60, 4);
-                ctx.fillStyle = 'rgba(56, 189, 248, 0.5)';
-                ctx.fillRect(-30, FLOOR_Y + 4, W + 60, 2);
+                ctx.save();
+                ctx.shadowColor = '#ff5ea8';
+                ctx.shadowBlur = 14;
+                ctx.strokeStyle = '#ff8ec3';
+                ctx.lineWidth = 3.5;
+                ctx.beginPath();
+                ctx.moveTo(-30, FLOOR_Y);
+                ctx.lineTo(W + 30, FLOOR_Y);
+                ctx.stroke();
+                ctx.restore();
 
-                // --- 4. EXPANDING SEISMIC SHOCKWAVES ---
+                ctx.strokeStyle = 'rgba(255, 142, 195, 0.14)';
+                ctx.lineWidth = 1.5;
+                const gridSpacing = 48;
+                const gridOffset = (this.player.x * 0.45) % gridSpacing;
+                for (let gx = -gridSpacing; gx < W + gridSpacing; gx += gridSpacing) {
+                    ctx.beginPath();
+                    ctx.moveTo(gx - gridOffset, FLOOR_Y);
+                    ctx.lineTo(gx - gridOffset - 28, H);
+                    ctx.stroke();
+                }
+
+                // --- 4. EXPANDING SHOCKWAVES ---
                 for (const sw of this.shockwaves) {
                     const progress = sw.radius / sw.maxRadius;
                     const alpha = Math.max(0, 1 - progress);
 
                     ctx.save();
-                    // Left & Right Shockwave Crests
-                    [-1, 1].forEach((dir) => {
-                        const crestX = sw.x + dir * sw.radius;
-                        const h = (sw.isSuper ? 140 : sw.height) * (1 - progress * 0.45);
+                    ctx.globalAlpha = alpha;
 
-                        const crestGrad = ctx.createLinearGradient(crestX, sw.y - h, crestX, sw.y);
-                        crestGrad.addColorStop(0, sw.isSuper ? 'rgba(56, 189, 248, 0)' : 'rgba(255, 94, 168, 0)');
-                        crestGrad.addColorStop(0.5, sw.isSuper ? `rgba(56, 189, 248, ${alpha * 0.85})` : `rgba(255, 94, 168, ${alpha * 0.85})`);
-                        crestGrad.addColorStop(1, `rgba(255, 255, 255, ${alpha})`);
+                    const waveGrad = ctx.createLinearGradient(sw.x - sw.radius, sw.y - sw.height, sw.x + sw.radius, sw.y);
+                    if (sw.isBossWave) {
+                        waveGrad.addColorStop(0, '#ef4444');
+                        waveGrad.addColorStop(0.5, '#f97316');
+                        waveGrad.addColorStop(1, '#ef4444');
+                    } else if (sw.isSuper) {
+                        waveGrad.addColorStop(0, '#38bdf8');
+                        waveGrad.addColorStop(0.5, '#fde047');
+                        waveGrad.addColorStop(1, '#ff5ea8');
+                    } else {
+                        waveGrad.addColorStop(0, '#38bdf8');
+                        waveGrad.addColorStop(0.5, '#ffffff');
+                        waveGrad.addColorStop(1, '#ff5ea8');
+                    }
 
-                        ctx.fillStyle = crestGrad;
+                    ctx.strokeStyle = waveGrad;
+                    ctx.lineWidth = sw.isSuper ? 10 : 6;
+                    ctx.shadowColor = sw.isBossWave ? '#ef4444' : (sw.isSuper ? '#fde047' : '#38bdf8');
+                    ctx.shadowBlur = 18;
+
+                    ctx.beginPath();
+                    ctx.ellipse(sw.x, sw.y - 4, sw.radius, sw.height * 0.42, 0, Math.PI, Math.PI * 2);
+                    ctx.stroke();
+
+                    [-1, 1].forEach((side) => {
+                        const cx = sw.x + side * sw.radius;
+                        ctx.fillStyle = sw.isBossWave ? '#fca5a5' : (sw.isSuper ? '#fde047' : '#7afcff');
                         ctx.beginPath();
-                        ctx.moveTo(crestX - dir * 32, sw.y);
-                        ctx.quadraticCurveTo(crestX, sw.y - h * 1.25, crestX + dir * 14, sw.y);
+                        ctx.moveTo(cx, sw.y);
+                        ctx.quadraticCurveTo(cx - side * 18, sw.y - sw.height * 1.1, cx - side * 34, sw.y);
                         ctx.closePath();
                         ctx.fill();
                     });
 
-                    // Ground energy arc connecting both crests
-                    ctx.strokeStyle = sw.isSuper ? `rgba(253, 224, 71, ${alpha * 0.9})` : `rgba(122, 252, 255, ${alpha * 0.85})`;
-                    ctx.lineWidth = sw.isSuper ? 7 : 4;
-                    ctx.beginPath();
-                    ctx.moveTo(sw.x - sw.radius, sw.y - 2);
-                    ctx.lineTo(sw.x + sw.radius, sw.y - 2);
-                    ctx.stroke();
                     ctx.restore();
                 }
 
-                // --- 5. ENEMIES ---
+                // --- 5. AMONG US CREWMATE MONSTERS & END-OF-WAVE BOSSES ---
                 for (const e of this.enemies) {
                     ctx.save();
                     ctx.translate(e.x, e.y);
@@ -1904,77 +2180,151 @@
                         ctx.filter = 'brightness(2.2)';
                     }
 
-                    const squash = 1 + Math.sin(e.anim) * 0.08;
-                    ctx.scale(squash, 2 - squash);
-
-                    if (e.type === 'slime') {
-                        // Cute Shadow Slime
-                        ctx.fillStyle = e.color;
+                    // Boss danger aura underneath
+                    if (e.isBoss) {
+                        const auraPulse = 1 + Math.sin(this.time * 8) * 0.08;
+                        const aura = ctx.createRadialGradient(0, -e.radius, 10, 0, -e.radius, e.radius * 1.65 * auraPulse);
+                        aura.addColorStop(0, 'rgba(239, 68, 68, 0.35)');
+                        aura.addColorStop(1, 'rgba(239, 68, 68, 0)');
+                        ctx.fillStyle = aura;
                         ctx.beginPath();
-                        ctx.arc(0, -e.radius * 0.75, e.radius, Math.PI, 0);
-                        ctx.quadraticCurveTo(e.radius, 0, 0, 0);
-                        ctx.quadraticCurveTo(-e.radius, 0, -e.radius, -e.radius * 0.75);
+                        ctx.arc(0, -e.radius, e.radius * 1.65 * auraPulse, 0, Math.PI * 2);
                         ctx.fill();
+                    }
 
-                        // Glowing eyes
-                        ctx.fillStyle = '#fef08a';
-                        ctx.beginPath();
-                        ctx.arc(-6, -13, 3.2, 0, Math.PI * 2);
-                        ctx.arc(6, -13, 3.2, 0, Math.PI * 2);
-                        ctx.fill();
-                    } else if (e.type === 'spiky') {
-                        // Spiky Bot
-                        ctx.fillStyle = e.color;
-                        ctx.beginPath();
-                        ctx.arc(0, -e.radius, e.radius * 0.88, 0, Math.PI * 2);
-                        ctx.fill();
+                    const dir = e.facing || 1;
+                    const walkBob = e.type === 'crew_jetpack' ? 0 : Math.abs(Math.sin(e.anim)) * -3.5;
+                    const squash = 1 + Math.sin(e.anim) * 0.05;
+                    ctx.scale(dir * squash, 2 - squash);
+                    ctx.translate(0, walkBob);
 
-                        // Rotating spikes
-                        ctx.fillStyle = e.accent;
-                        for (let s = 0; s < 8; s++) {
-                            const a = e.anim * 0.4 + (s * Math.PI) / 4;
-                            const sx = Math.cos(a) * (e.radius + 5);
-                            const sy = -e.radius + Math.sin(a) * (e.radius + 5);
-                            ctx.beginPath();
-                            ctx.arc(sx, sy, 4, 0, Math.PI * 2);
-                            ctx.fill();
-                        }
-                        // Angry visor
-                        ctx.fillStyle = '#1e1b4b';
-                        ctx.fillRect(-10, -e.radius - 3, 20, 6);
+                    const r = e.radius;
+                    const legStride = e.type === 'crew_jetpack' ? 2 : Math.sin(e.anim) * (r * 0.24);
+
+                    // Jetpack flame if floating crewmate
+                    if (e.type === 'crew_jetpack') {
                         ctx.fillStyle = '#38bdf8';
-                        ctx.fillRect(-7, -e.radius - 1.5, 5, 3);
-                        ctx.fillRect(2, -e.radius - 1.5, 5, 3);
-                    } else if (e.type === 'drone') {
-                        // Floating Cyber Drone
-                        ctx.fillStyle = e.color;
                         ctx.beginPath();
-                        ctx.ellipse(0, -e.radius, e.radius * 1.15, e.radius * 0.7, 0, 0, Math.PI * 2);
+                        ctx.moveTo(-r * 0.85, -r * 0.45);
+                        ctx.lineTo(-r * 0.65, -r * 0.45 + 14 + Math.sin(this.time * 40) * 5);
+                        ctx.lineTo(-r * 0.45, -r * 0.45);
                         ctx.fill();
-                        // Rotor blades
-                        ctx.fillStyle = '#e0f2fe';
-                        const bladeW = 18 * Math.sin(this.time * 35);
-                        ctx.fillRect(-bladeW, -e.radius * 1.85, bladeW * 2, 3);
-                        // Eye core
-                        ctx.fillStyle = '#ff5ea8';
+                    }
+
+                    // 1. Oxygen Backpack (Behind torso)
+                    ctx.fillStyle = e.darkColor;
+                    ctx.strokeStyle = '#0f172a';
+                    ctx.lineWidth = e.isBoss ? 3.5 : 2.2;
+                    ctx.beginPath();
+                    ctx.roundRect(-r * 0.96, -r * 1.38, r * 0.42, r * 0.88, r * 0.18);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    // 2. Stubby Crewmate Legs
+                    const drawCrewLeg = (lx, offsetY, isBack) => {
+                        ctx.fillStyle = isBack ? e.darkColor : e.color;
+                        ctx.strokeStyle = '#0f172a';
+                        ctx.lineWidth = e.isBoss ? 3.5 : 2.2;
                         ctx.beginPath();
-                        ctx.arc(0, -e.radius, 6, 0, Math.PI * 2);
-                        ctx.fill();
-                    } else if (e.type === 'golem') {
-                        // Heavy Armored Golem (2 HP)
-                        ctx.fillStyle = e.hp > 1 ? '#d97706' : '#78350f';
-                        ctx.strokeStyle = e.hp > 1 ? '#fde68a' : '#f59e0b';
-                        ctx.lineWidth = 3;
-                        ctx.beginPath();
-                        ctx.roundRect(-e.radius, -e.radius * 1.85, e.radius * 2, e.radius * 1.85, 8);
+                        ctx.roundRect(lx, -r * 0.45 + offsetY, r * 0.38, r * 0.46, r * 0.14);
                         ctx.fill();
                         ctx.stroke();
+                    };
+                    drawCrewLeg(-r * 0.46 - legStride * 0.4, -Math.max(0, -legStride * 0.4), true);
+                    drawCrewLeg(r * 0.08 + legStride * 0.4, -Math.max(0, legStride * 0.4), false);
 
-                        // Glowing core
-                        ctx.fillStyle = e.hp > 1 ? '#38bdf8' : '#f43f5e';
+                    // 3. Iconic Bean-Shaped Space Suit Body
+                    ctx.fillStyle = e.color;
+                    ctx.strokeStyle = '#0f172a';
+                    ctx.lineWidth = e.isBoss ? 3.8 : 2.4;
+                    ctx.beginPath();
+                    ctx.roundRect(-r * 0.64, -r * 1.78, r * 1.28, r * 1.44, [r * 0.64, r * 0.64, r * 0.25, r * 0.25]);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    // Subtle suit shading highlight
+                    ctx.fillStyle = e.accent;
+                    ctx.globalAlpha = 0.25;
+                    ctx.beginPath();
+                    ctx.ellipse(-r * 0.15, -r * 1.52, r * 0.32, r * 0.14, -0.2, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.globalAlpha = 1;
+
+                    // 4. Reflective Glass Visor
+                    ctx.fillStyle = '#7dd3fc';
+                    ctx.strokeStyle = '#0f172a';
+                    ctx.lineWidth = e.isBoss ? 3.2 : 2;
+                    ctx.beginPath();
+                    ctx.roundRect(-r * 0.04, -r * 1.44, r * 0.78, r * 0.46, r * 0.22);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    // Visor white specular shine
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.roundRect(r * 0.14, -r * 1.37, r * 0.42, r * 0.13, r * 0.06);
+                    ctx.fill();
+
+                    // Angry Impostor Eye Glow for Bosses & Red Impostors
+                    if (e.isBoss || e.type === 'crew_red') {
+                        ctx.fillStyle = '#ef4444';
                         ctx.beginPath();
-                        ctx.arc(0, -e.radius * 0.95, 8, 0, Math.PI * 2);
+                        ctx.arc(r * 0.46, -r * 1.18, e.isBoss ? 5 : 2.6, 0, Math.PI * 2);
                         ctx.fill();
+                    }
+
+                    // 5. Fun Crewmate Hats (Leaf, Horns, Antenna, Golden Crown)
+                    if (e.hat === 'leaf') {
+                        ctx.fillStyle = '#22c55e';
+                        ctx.strokeStyle = '#0f172a';
+                        ctx.lineWidth = 1.8;
+                        ctx.beginPath();
+                        ctx.moveTo(0, -r * 1.78);
+                        ctx.lineTo(0, -r * 2.02);
+                        ctx.stroke();
+                        ctx.beginPath();
+                        ctx.ellipse(r * 0.22, -r * 2.02, r * 0.24, r * 0.11, -0.25, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.stroke();
+                    } else if (e.hat === 'horns') {
+                        ctx.fillStyle = '#fef2f2';
+                        ctx.strokeStyle = '#0f172a';
+                        ctx.lineWidth = e.isBoss ? 2.6 : 1.8;
+                        [-0.28, 0.24].forEach((hx) => {
+                            ctx.beginPath();
+                            ctx.moveTo(r * (hx - 0.12), -r * 1.74);
+                            ctx.lineTo(r * hx, -r * 2.08);
+                            ctx.lineTo(r * (hx + 0.12), -r * 1.74);
+                            ctx.closePath();
+                            ctx.fill();
+                            ctx.stroke();
+                        });
+                    } else if (e.hat === 'antenna') {
+                        ctx.strokeStyle = '#e2e8f0';
+                        ctx.lineWidth = 2.4;
+                        ctx.beginPath();
+                        ctx.moveTo(0, -r * 1.78);
+                        ctx.lineTo(-r * 0.1, -r * 2.12);
+                        ctx.stroke();
+                        ctx.fillStyle = '#ff5ea8';
+                        ctx.beginPath();
+                        ctx.arc(-r * 0.1, -r * 2.15, r * 0.13, 0, Math.PI * 2);
+                        ctx.fill();
+                    } else if (e.hat === 'crown') {
+                        ctx.fillStyle = '#facc15';
+                        ctx.strokeStyle = '#0f172a';
+                        ctx.lineWidth = e.isBoss ? 2.8 : 1.8;
+                        ctx.beginPath();
+                        ctx.moveTo(-r * 0.34, -r * 1.76);
+                        ctx.lineTo(-r * 0.38, -r * 2.08);
+                        ctx.lineTo(-r * 0.14, -r * 1.9);
+                        ctx.lineTo(0, -r * 2.14);
+                        ctx.lineTo(r * 0.14, -r * 1.9);
+                        ctx.lineTo(r * 0.38, -r * 2.08);
+                        ctx.lineTo(r * 0.34, -r * 1.76);
+                        ctx.closePath();
+                        ctx.fill();
+                        ctx.stroke();
                     }
 
                     ctx.restore();
@@ -2059,6 +2409,11 @@
                 e.preventDefault();
             }
             if (e.repeat) return;
+
+            if (e.code === 'Escape' || e.code === 'KeyP') {
+                game.togglePause();
+                return;
+            }
 
             switch (e.code) {
                 case 'KeyA':
@@ -2270,6 +2625,9 @@
         // UI Button Listeners
         document.getElementById('startBtn').addEventListener('click', () => game.start());
         document.getElementById('restartBtn').addEventListener('click', () => game.start());
+        document.getElementById('pauseBtn').addEventListener('click', () => game.togglePause());
+        document.getElementById('resumeBtn').addEventListener('click', () => game.togglePause());
+        document.getElementById('pauseRestartBtn').addEventListener('click', () => game.start());
 
         // --- PWA ICON GENERATOR, MANIFEST & SERVICE WORKER ---
         function generateBunnyPwaIcon(size, maskable = false) {
@@ -2401,14 +2759,31 @@
                 if (manifestLink) manifestLink.href = manifestUrl;
 
                 if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
+                    const pageUrl = window.location.href.split('#')[0];
                     const swCode = `
-                        const CACHE_NAME = 'bunny-stomp-pwa-v1';
+                        const CACHE_NAME = 'bunny-stomp-offline-v2';
+                        const PRECACHE_ASSETS = [
+                            '${pageUrl}',
+                            './',
+                            'https://cdn.tailwindcss.com',
+                            'https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@700;800;900&display=swap'
+                        ];
+
                         self.addEventListener('install', (event) => {
                             self.skipWaiting();
                             event.waitUntil(
-                                caches.open(CACHE_NAME).then((cache) => cache.addAll(['./']).catch(() => {}))
+                                caches.open(CACHE_NAME).then(async (cache) => {
+                                    for (const url of PRECACHE_ASSETS) {
+                                        try {
+                                            const req = new Request(url, { mode: url.startsWith('http') && !url.startsWith(self.location.origin) ? 'no-cors' : 'cors' });
+                                            const res = await fetch(req);
+                                            if (res) await cache.put(url, res);
+                                        } catch (_) {}
+                                    }
+                                })
                             );
                         });
+
                         self.addEventListener('activate', (event) => {
                             event.waitUntil(
                                 caches.keys().then((keys) =>
@@ -2416,16 +2791,21 @@
                                 ).then(() => self.clients.claim())
                             );
                         });
+
                         self.addEventListener('fetch', (event) => {
                             if (event.request.method !== 'GET') return;
                             event.respondWith(
-                                caches.match(event.request).then((cached) =>
-                                    cached || fetch(event.request).then((res) => {
-                                        const copy = res.clone();
-                                        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
+                                caches.match(event.request, { ignoreSearch: true }).then((cached) => {
+                                    const networkFetch = fetch(event.request).then((res) => {
+                                        if (res && (res.status === 200 || res.type === 'opaque')) {
+                                            const copy = res.clone();
+                                            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
+                                        }
                                         return res;
-                                    }).catch(() => cached)
-                                )
+                                    }).catch(() => cached || (event.request.mode === 'navigate' ? caches.match('${pageUrl}') : undefined));
+
+                                    return cached || networkFetch;
+                                })
                             );
                         });
                     `;
@@ -2485,17 +2865,6 @@
             deferredInstallPrompt = null;
             installPwaBtn.classList.add('hidden');
             installHint.classList.add('hidden');
-        });
-        installPwaBtn.addEventListener('click', async () => {
-            if (!deferredInstallPrompt) return;
-            deferredInstallPrompt.prompt();
-            await deferredInstallPrompt.userChoice.catch(() => {});
-            deferredInstallPrompt = null;
-            installPwaBtn.classList.add('hidden');
-        });
-        window.addEventListener('appinstalled', () => {
-            deferredInstallPrompt = null;
-            installPwaBtn.classList.add('hidden');
         });
 
         setupPwa();
